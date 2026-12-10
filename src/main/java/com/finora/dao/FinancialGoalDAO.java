@@ -1,0 +1,16 @@
+package com.finora.dao;
+
+import com.finora.database.DatabaseManager;
+import com.finora.exception.DatabaseOperationException;
+import com.finora.model.FinancialGoal;
+import java.sql.*;
+import java.util.*;
+
+public final class FinancialGoalDAO {
+    public List<FinancialGoal> findByUser(long userId){List<FinancialGoal> out=new ArrayList<>();try(Connection c=DatabaseManager.getConnection();PreparedStatement p=c.prepareStatement("SELECT * FROM financial_goals WHERE user_id=? ORDER BY deadline")){p.setLong(1,userId);try(ResultSet r=p.executeQuery()){while(r.next())out.add(map(r));}return out;}catch(SQLException ex){throw new DatabaseOperationException("Could not load financial goals",ex);}}
+    public FinancialGoal save(FinancialGoal g){String sql=g.id()==0?"INSERT INTO financial_goals(user_id,name,description,target_amount,saved_amount,currency_code,deadline,status) VALUES(?,?,?,?,?,?,?,?)":"UPDATE financial_goals SET name=?,description=?,target_amount=?,saved_amount=?,currency_code=?,deadline=?,status=? WHERE goal_id=? AND user_id=?";try(Connection c=DatabaseManager.getConnection();PreparedStatement p=c.prepareStatement(sql,g.id()==0?Statement.RETURN_GENERATED_KEYS:Statement.NO_GENERATED_KEYS)){if(g.id()==0){p.setLong(1,g.userId());fill(p,2,g);p.executeUpdate();try(ResultSet k=p.getGeneratedKeys()){if(k.next())return new FinancialGoal(k.getLong(1),g.userId(),g.name(),g.description(),g.target(),g.saved(),g.currency(),g.deadline(),g.status());}}else{fill(p,1,g);p.setLong(8,g.id());p.setLong(9,g.userId());if(p.executeUpdate()!=1)throw new SQLException("Goal is missing or does not belong to this user");}return g;}catch(SQLException ex){throw new DatabaseOperationException("Could not save financial goal",ex);}}
+    private void fill(PreparedStatement p,int i,FinancialGoal g)throws SQLException{p.setString(i,g.name());p.setString(i+1,g.description());p.setBigDecimal(i+2,g.target());p.setBigDecimal(i+3,g.saved());p.setString(i+4,g.currency());p.setDate(i+5,java.sql.Date.valueOf(g.deadline()));p.setString(i+6,g.status());}
+    public void delete(long id,long userId){try(Connection c=DatabaseManager.getConnection();PreparedStatement p=c.prepareStatement("DELETE FROM financial_goals WHERE goal_id=? AND user_id=?")){p.setLong(1,id);p.setLong(2,userId);if(p.executeUpdate()!=1)throw new SQLException("Goal is missing or does not belong to this user");}catch(SQLException ex){throw new DatabaseOperationException("Could not delete goal",ex);}}
+    public void updateStatus(long id,long userId,String status){try(Connection c=DatabaseManager.getConnection();PreparedStatement p=c.prepareStatement("UPDATE financial_goals SET status=? WHERE goal_id=? AND user_id=?")){p.setString(1,status);p.setLong(2,id);p.setLong(3,userId);p.executeUpdate();}catch(SQLException ex){throw new DatabaseOperationException("Could not refresh financial goal status",ex);}}
+    private FinancialGoal map(ResultSet r)throws SQLException{return new FinancialGoal(r.getLong("goal_id"),r.getLong("user_id"),r.getString("name"),r.getString("description"),r.getBigDecimal("target_amount"),r.getBigDecimal("saved_amount"),r.getString("currency_code"),r.getDate("deadline").toLocalDate(),r.getString("status"));}
+}
